@@ -4125,20 +4125,26 @@
     let atrasada = false, faltam = null;
     // 12/11/2026 (tarde): atrasada = a rodada prevista anterior passou há mais de 20 min e ainda falta algum dos
     // arquivos dela (a view diz quais). Se a view não mandar "faltam" (versão antiga), vale a regra velha: só pedidos.
-    if (s.previstaAnterior && (Date.now() - new Date(s.previstaAnterior)) > 20 * 60 * 1000) {
+    if (!Array.isArray(s.faltam)) {
+      // 28/11/2026: carga automática a cada 15 min — atrasada quando a última carga tem mais de 35 min
+      atrasada = !s.carregadoEm || (Date.now() - new Date(s.carregadoEm)) > 35 * 60 * 1000;
+    } else if (s.previstaAnterior && (Date.now() - new Date(s.previstaAnterior)) > 20 * 60 * 1000) {
       if (Array.isArray(s.faltam)) { if (s.faltam.length) { atrasada = true; faltam = s.faltam; } }
       else if (!s.carregadoEm || (new Date(s.previstaAnterior) - new Date(s.carregadoEm)) > 20 * 60 * 1000) atrasada = true;
     }
-    if (s.carregadoEm) partes.push("ERP importado em <b>" + fmtDiaHora(s.carregadoEm) + "</b>");
-    else partes.push("ERP ainda sem importação registrada");
+    if (s.carregadoEm) partes.push("ERP atualizado em <b>" + fmtDiaHora(s.carregadoEm) + "</b>");
+    else partes.push("ERP ainda sem carga registrada");
     if (s.dtFatura) {
       const [ano, mes, dia] = s.dtFatura.split("-");
       partes.push("vendas faturadas até <b>" + dia + "/" + mes + "/" + ano + "</b>");
     }
     // a primeira rodada do dia é "até 09:50" (logo depois da baixa dos boletos), as outras são "às HH:MM"
     const ehPrimeira = (iso) => !!(s.horarios && s.horarios.length && fmtDiaHora(iso).slice(-5) === s.horarios[0]);
-    if (s.proxima) partes.push("próxima importação prevista <b>" + (ehPrimeira(s.proxima) ? quandoProxima(s.proxima).replace(" às ", " até ") : quandoProxima(s.proxima)) + "</b>");
-    if (atrasada) {
+    // 28/11/2026: carga automática a cada 15 min (v_painel_frescor devolve o próximo quarto de hora e faltam = null)
+    if (s.proxima) partes.push("atualização automática a cada 15 min · próxima <b>" + quandoProxima(s.proxima) + "</b>");
+    if (atrasada && !Array.isArray(s.faltam)) {
+      partes.unshift("&#9888; <b>Atualização do ERP atrasada</b> — a última carga automática foi " + (s.carregadoEm ? "em " + fmtDiaHora(s.carregadoEm) : "não registrada"));
+    } else if (atrasada) {
       const hora = fmtDiaHora(s.previstaAnterior), rotulo = ehPrimeira(s.previstaAnterior) ? "a prevista até " + hora.replace(" às ", " ") : "a das " + hora.replace(" às ", " ");
       const i = s.horarios ? s.horarios.indexOf(hora.slice(-5)) : -1;
       const tudo = faltam && s.rodadas && i >= 0 && Array.isArray(s.rodadas[i]) && s.rodadas[i].length === faltam.length;
@@ -12833,6 +12839,7 @@
   // Os arquivos exportados pelo SQL do BlueSys/Vanguarda sobem daqui para import_erp.* (RPCs importacao_erp_*);
   // a rotina import_erp.processar_pendentes() (pg_cron, a cada minuto) valida, converte e grava nas tabelas *_erp.
   const ImportarErp = (() => {
+    const IMPORTACAO_MANUAL_DESATIVADA = true;   // 28/11/2026: importação manual fora; tela só com o histórico
     const ROTULOS = {
       pedidos: "Pedidos", produtos: "Produtos", contareceber: "Contas a receber", os: "Ordens de serviço", clientes: "Clientes",
       vendedores_erp: "Vendedores", formas_pagamento_erp: "Formas de pagamento", clientes_tipo_erp: "Tipos de cliente",
@@ -13347,7 +13354,7 @@
           '<td><span class="imp-st ' + esc(l.situacao) + '">' + esc(rotuloSituacao(l.situacao)) + "</span></td>" +
           '<td style="text-align:left;font-size:0.8rem;">' + resumoResultado(l) + "</td>" +
           '<td style="text-align:left;font-size:0.8rem;">' + esc((l.email || "").split("@")[0]) + "</td>" +
-          "<td>" + ((l.situacao === "enviando" || l.situacao === "recebido") ? '<button type="button" class="imp-btn-x" data-cancelar="' + l.id + '">cancelar</button>' : "") + "</td>" +
+          "<td>" + (!IMPORTACAO_MANUAL_DESATIVADA && (l.situacao === "enviando" || l.situacao === "recebido") ? '<button type="button" class="imp-btn-x" data-cancelar="' + l.id + '">cancelar</button>' : "") + "</td>" +
         "</tr>").join("")
         : '<tr><td colspan="8" class="estado-vazio">Nenhuma importação ainda.</td></tr>';
     }
@@ -13376,6 +13383,16 @@
       e.semPermissao.classList.toggle("oculto", pode);
       e.liberada.classList.toggle("oculto", !pode);
       if (!pode) return;
+      if (IMPORTACAO_MANUAL_DESATIVADA) {
+        // 28/11/2026: a importação manual saiu (decisão do Diego); o painel volta a ser alimentado direto pelo ERP.
+        // A tela fica só com o histórico; nada de arrastar arquivo nem enviar.
+        const sub = e.liberada.querySelector(".form-card > p.sub");
+        if (sub) sub.textContent = "A importação manual foi desativada em 28/11/2026. O painel passa a ser atualizado direto pelo ERP, sem envio de arquivo.";
+        [e.liberada.querySelector(".imp-passos"), e.pacote, e.rodadas, e.drop, e.lista, e.btnEnviar.parentElement].forEach((x) => { if (x) x.classList.add("oculto"); });
+        avisar(e.aviso, "sucesso", "Não é mais preciso rodar os SQLs no BlueSys nem enviar arquivos. Abaixo fica só o histórico das importações feitas até aqui.");
+        acompanhar(true);
+        return;
+      }
       ligarEventos();
       try {
         const f = await buscarUltimaSincronizacao();
