@@ -175,6 +175,7 @@
   .barra-sinc .sinc-sep { margin: 0 8px; color: var(--borda); }
   .barra-sinc.atrasada { background: var(--erro-fundo); color: var(--erro); border-top-color: #f2b8b0; }
   .barra-sinc.atrasada b { color: var(--erro); }
+  .barra-sinc .sinc-alerta, .barra-sinc .sinc-alerta b { color: var(--erro); font-weight: 600; }
 
   .card-tabela {
     background: #fff;
@@ -2358,7 +2359,7 @@
         <div class="painel-controles">
           <span id="tp-status" class="cod-cliente">Preços e estoque direto do ERP</span>
           <button type="button" id="tp-atualizar" class="btn-2via">Atualizar preços</button>
-          <span class="tp-resumo" aria-label="Resumo da tabela">Produtos carregados <b id="tp-stat-produtos">—</b> · Com saldo disponível <b id="tp-stat-saldo">—</b></span>
+          <span class="tp-resumo" aria-label="Resumo da tabela">Produtos na tabela <b id="tp-stat-produtos">—</b> · Com saldo disponível <b id="tp-stat-saldo">—</b></span>
           <span id="freshness-precos" class="freshness"></span>
         </div>
 
@@ -2393,7 +2394,7 @@
                 </div>
               </div>
               <div class="tp-dica">Palavras em qualquer ordem, sem acento e sem diferença de maiúsculas · trechos do código valem (<code>14268</code> acha 014268) · modelo junto ou separado (<code>AX3000</code> acha AX-3000) · use <code>*</code> para exigir a ordem na descrição: <code>HDMI*VGA</code></div>
-              <div class="tp-price-line"><span class="tp-label">Tabela de venda</span><div class="tp-pills" id="tp-pills"></div><span class="tp-label tp-nota-preco">a escolhida vem primeiro na grade e é o preço que vai na cópia</span><label class="tp-switch"><input type="checkbox" id="tp-so-saldo"><span>Somente produtos com saldo</span></label></div>
+              <div class="tp-price-line"><span class="tp-label">Tabela de venda</span><div class="tp-pills" id="tp-pills"></div><span class="tp-label tp-nota-preco">a escolhida vem primeiro na grade e é o preço que vai na cópia</span><label class="tp-switch"><input type="checkbox" id="tp-so-saldo" checked><span>Somente produtos com saldo</span></label></div>
             </div>
             <div class="tp-notice tp-hidden" id="tp-aviso"></div>
             <div class="tp-grid-scroll" id="tp-grade" role="region" aria-label="Tabela de produtos" tabindex="0">
@@ -2565,6 +2566,7 @@
             <div class="orc-vi-acoes">
               <button type="button" class="orc-btn orc-btn-salvar" id="orc-vi-salvar">Salvar orçamento</button>
               <button type="button" class="orc-btn" id="orc-imprimir">Imprimir / Salvar PDF</button>
+              <button type="button" class="orc-btn" id="orc-copiar-imagem" title="Copia a folha do orçamento como imagem: é só colar (Ctrl+V) no WhatsApp">Copiar imagem</button>
               <button type="button" class="orc-btn orc-btn-claro" id="orc-copiar">Copiar texto (WhatsApp)</button>
               <button type="button" class="orc-btn orc-btn-claro" id="orc-csv">Exportar CSV</button>
             </div>
@@ -4075,7 +4077,8 @@
       // 31/10/2026: a view também devolve a próxima rodada prevista e a anterior (horários em automacao_config)
       // 12/11/2026 (tarde): também devolve os arquivos de cada rodada (rodadas) e o que ainda falta da rodada
       // prevista anterior (faltam) — a barra fica vermelha enquanto faltar qualquer arquivo, não só pedidos.
-      const res = await leitura(`${SUPABASE_URL}/rest/v1/v_painel_frescor?select=carregado_em,dt_fatura,proxima_sincronizacao,sincronizacao_prevista_anterior,horarios,rodadas,faltam&limit=1`);
+      // 30/11/2026: sem_chave = registros do ERP sem código que ficaram fora da última carga ({tabela: n}); aviso só para administrador
+      const res = await leitura(`${SUPABASE_URL}/rest/v1/v_painel_frescor?select=carregado_em,dt_fatura,proxima_sincronizacao,sincronizacao_prevista_anterior,horarios,rodadas,faltam,sem_chave&limit=1`);
       const linha = res.ok ? (await res.json())[0] : null;
       return {
         carregadoEm: (linha && linha.carregado_em) || null,
@@ -4084,11 +4087,18 @@
         previstaAnterior: (linha && linha.sincronizacao_prevista_anterior) || null,
         horarios: (linha && Array.isArray(linha.horarios)) ? linha.horarios.map((t) => String(t).slice(0, 5)) : null,   // ["09:50", ...] (12/11: a tela Importar usa)
         rodadas: (linha && Array.isArray(linha.rodadas)) ? linha.rodadas : null,                                        // [["pedidos","produtos",...], ...] por horário
-        faltam: (linha && Array.isArray(linha.faltam)) ? linha.faltam : null                                             // tipos que a rodada anterior ainda não recebeu
+        faltam: (linha && Array.isArray(linha.faltam)) ? linha.faltam : null,                                            // tipos que a rodada anterior ainda não recebeu
+        semChave: (linha && linha.sem_chave && typeof linha.sem_chave === "object") ? linha.sem_chave : null             // {contatos_erp: 2, ...}
       };
-    } catch (e) { console.error("Erro ao buscar última sincronização:", e); return { carregadoEm: null, dtFatura: null, proxima: null, previstaAnterior: null, horarios: null, rodadas: null, faltam: null }; }
+    } catch (e) { console.error("Erro ao buscar última sincronização:", e); return { carregadoEm: null, dtFatura: null, proxima: null, previstaAnterior: null, horarios: null, rodadas: null, faltam: null, semChave: null }; }
   }
   const ROTULO_ARQUIVO_ERP = { pedidos: "Pedidos", produtos: "Produtos", contareceber: "Contas a receber", os: "Ordens de serviço", clientes: "Clientes" };
+  const ROTULO_TABELA_ERP = {
+    contatos_erp: "Contatos", clientes_erp: "Clientes", clientes_atividades_erp: "Atividades do cliente", vendedores_erp: "Vendedores",
+    formas_pagamento_erp: "Formas de pagamento", produtos_erp: "Produtos", produtos_kit_erp: "Kits", produtos_promocao_erp: "Promoções",
+    pedidos_erp: "Pedidos", pedidos_itens_erp: "Itens de pedido", contareceber_erp: "Contas a receber",
+    os_erp: "Ordens de serviço", os_itens_erp: "Itens de OS", os_requisicao_erp: "Requisições de OS"
+  };
   function listaArquivosErp(tipos) {
     const n = (tipos || []).map((t) => ROTULO_ARQUIVO_ERP[t] || t);
     return n.length <= 1 ? n.join("") : n.slice(0, -1).join(", ") + " e " + n[n.length - 1];
@@ -4150,6 +4160,18 @@
       const tudo = faltam && s.rodadas && i >= 0 && Array.isArray(s.rodadas[i]) && s.rodadas[i].length === faltam.length;
       partes.unshift("&#9888; <b>Importação atrasada</b> — " + rotulo + " ainda não foi feita" +
         (faltam && !tudo ? (faltam.length > 1 ? ": faltam <b>" : ": falta <b>") + listaArquivosErp(faltam) + "</b>" : (faltam ? " (" + listaArquivosErp(faltam) + ")" : "")));
+    }
+    // 30/11/2026: registros do ERP sem código ficam fora da carga (antes derrubavam a rodada). Só o administrador vê o aviso.
+    let ehAdmin = false;
+    try { ehAdmin = !!(meuAcesso && meuAcesso.admin); } catch (e) { ehAdmin = false; }
+    if (ehAdmin && s.semChave) {
+      const itens = Object.keys(s.semChave).map((t) => [t, Number(s.semChave[t]) || 0]).filter((x) => x[1] > 0);
+      const total = itens.reduce((soma, x) => soma + x[1], 0);
+      if (total > 0) {
+        const nomes = itens.map((x) => (ROTULO_TABELA_ERP[x[0]] || x[0].replace(/_erp$/, "").replace(/_/g, " ")) + ": " + x[1]).join(", ");
+        partes.push('<span class="sinc-alerta">&#9888; ' + total + (total > 1 ? " registros do ERP sem código ficaram" : " registro do ERP sem código ficou") +
+          " fora do painel <b>(" + nomes + ")</b></span>");
+      }
     }
     barraSinc.innerHTML = partes.join('<span class="sinc-sep">·</span>');
     barraSinc.classList.toggle("atrasada", atrasada);
@@ -9655,12 +9677,16 @@
       return res.json();
     }
     // o Supabase devolve no máximo 1.000 linhas por chamada: busca em páginas, numa ordem fixa (grupo + código)
+    // 30/11/2026: a tabela passou a trazer também os produtos sem saldo (~9.700 linhas), então as páginas vêm 5 de cada vez.
+    // A sessão é renovada antes, uma vez só: renovar em 5 chamadas ao mesmo tempo derrubaria o login.
     async function buscarProdutos() {
-      const PAGINA = 1000, linhas = [];
-      for (let offset = 0; ; offset += PAGINA) {
-        const lote = await rpc("tabela_precos_produtos", {}, "order=grupo.asc,codigo.asc&limit=" + PAGINA + "&offset=" + offset);
-        linhas.push(...lote);
-        if (lote.length < PAGINA) return linhas;
+      const PAGINA = 1000, JUNTAS = 5, linhas = [];
+      sessao = await garantirSessaoValida();
+      for (let base = 0; ; base += PAGINA * JUNTAS) {
+        const lotes = await Promise.all(Array.from({ length: JUNTAS }, (_, i) =>
+          rpc("tabela_precos_produtos", {}, "order=grupo.asc,codigo.asc&limit=" + PAGINA + "&offset=" + (base + i * PAGINA))));
+        for (const lote of lotes) linhas.push(...lote);
+        if (lotes[JUNTAS - 1].length < PAGINA) return linhas;
       }
     }
     async function carregarIndiceFotos() {
@@ -11515,6 +11541,71 @@
       button.textContent = "✓ Orçamento copiado!";
       setTimeout(() => { button.textContent = before; }, 2200);
     }
+    // 30/11/2026 (sugestão #8, Maurino): copia a folha do orçamento como imagem PNG, para colar no WhatsApp sem gerar PDF.
+    // A imagem corta no fim do conteúdo (sem o resto da folha A4 em branco). Gerador: html2canvas, carregado só no 1º clique.
+    // Sem permissão de área de transferência (navegador antigo), a imagem é baixada como arquivo.
+    let html2canvasPromessa = null;
+    function carregarHtml2canvas() {
+      if (window.html2canvas) return Promise.resolve(window.html2canvas);
+      if (!html2canvasPromessa) html2canvasPromessa = new Promise((ok, falha) => {
+        const s = document.createElement("script");
+        s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+        s.onload = () => (window.html2canvas ? ok(window.html2canvas) : falha(new Error("o gerador de imagem não carregou")));
+        s.onerror = () => { html2canvasPromessa = null; falha(new Error("não foi possível carregar o gerador de imagem (confira a internet)")); };
+        document.head.appendChild(s);
+      });
+      return html2canvasPromessa;
+    }
+    async function imagemDaFolha() {
+      const [h2c] = await Promise.all([carregarHtml2canvas(), carregarPaginas()]);
+      montarFolha();
+      const folha = el("orc-vi-folha");
+      const imgs = [...folha.querySelectorAll("img")];
+      await Promise.race([
+        Promise.all(imgs.map((img) => img.complete ? 0 : new Promise((r) => { img.addEventListener("load", r); img.addEventListener("error", r); }))),
+        new Promise((r) => setTimeout(r, 4000))
+      ]);
+      const canvas = await h2c(folha, {
+        scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false,
+        scrollX: -window.scrollX, scrollY: -window.scrollY,
+        // na cópia que vira imagem: tamanho real (sem o zoom da prévia), sem sombra e sem a altura mínima de folha A4
+        onclone: (doc) => {
+          const f = doc.getElementById("orc-vi-folha");
+          if (f) { f.style.zoom = "1"; f.style.minHeight = "0"; f.style.boxShadow = "none"; f.style.margin = "0"; }
+        }
+      });
+      return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error("a imagem não foi gerada"))), "image/png"));
+    }
+    async function copiarImagem() {
+      if (!carrinho.length) { alert("Adicione componentes antes de copiar o orçamento."); return; }
+      const botao = el("orc-copiar-imagem"), antes = botao.textContent;
+      botao.disabled = true; botao.textContent = "Gerando imagem…";
+      const promessa = imagemDaFolha();
+      let copiou = false;
+      try {
+        // ClipboardItem com promessa: a cópia começa ainda dentro do clique, enquanto a imagem é gerada
+        if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": promessa })]);
+          copiou = true;
+        }
+      } catch (e) { console.warn("Copiar imagem: área de transferência recusou, a imagem será baixada.", e); }
+      try {
+        if (!copiou) {
+          const blob = await promessa, url = URL.createObjectURL(blob), a = document.createElement("a");
+          const razao = el("orc-razao").value.trim();
+          a.href = url; a.download = "Orçamento Blue - " + (razao || "cliente") + ".png"; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        botao.textContent = copiou ? "✓ Imagem copiada! Cole com Ctrl+V" : "✓ Imagem baixada";
+      } catch (e) {
+        console.error("Copiar imagem:", e);
+        botao.textContent = antes;
+        alert("Não foi possível gerar a imagem: " + (e.message || e) + ". Use Imprimir / Salvar PDF.");
+      } finally {
+        botao.disabled = false;
+        setTimeout(() => { botao.textContent = antes; }, 2600);
+      }
+    }
     function exportarCsv() {
       const lines = [["Categoria", "Código", "Descrição", "Quantidade", "Valor unitário ajustado", "Subtotal"],
         ...carrinho.map((i) => { const p = byId(i.id), u = centsEfetivo(i) / 100; return [p.c, p.cod, descricaoCompleta(p), i.qty, u.toFixed(2), (i.qty * u).toFixed(2)]; })];
@@ -11621,6 +11712,7 @@
       el("orc-copiar").addEventListener("click", copiar);
       el("orc-csv").addEventListener("click", exportarCsv);
       el("orc-imprimir").addEventListener("click", gerarPdf);
+      el("orc-copiar-imagem").addEventListener("click", copiarImagem);
       // tela "Visualizar impressão"
       el("orc-visualizar").addEventListener("click", abrirVisualizar);
       el("orc-vi-salvar").addEventListener("click", salvarOrcamento);
