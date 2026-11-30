@@ -9677,11 +9677,19 @@
       return res.json();
     }
     // o Supabase devolve no máximo 1.000 linhas por chamada: busca em páginas, numa ordem fixa (grupo + código)
-    // 30/11/2026: a tabela passou a trazer também os produtos sem saldo (~9.700 linhas), então as páginas vêm 5 de cada vez.
-    // A sessão é renovada antes, uma vez só: renovar em 5 chamadas ao mesmo tempo derrubaria o login.
+    // 30/11/2026: a tabela passou a trazer também os produtos sem saldo (~9.700 linhas). Cada página recalcula a tabela
+    // inteira (~3 s), então o normal é uma chamada só (tabela_precos_produtos_json, ~1,3 s). Se ela falhar, vêm as páginas,
+    // 5 de cada vez. A sessão é renovada antes, uma vez só: renovar em 5 chamadas ao mesmo tempo derrubaria o login.
     async function buscarProdutos() {
       const PAGINA = 1000, JUNTAS = 5, linhas = [];
       sessao = await garantirSessaoValida();
+      try {
+        const tudo = await rpc("tabela_precos_produtos_json", {});
+        if (Array.isArray(tudo)) return tudo;
+      } catch (e) {
+        if (/permiss/i.test(e.message || "")) throw e;
+        console.warn("Tabela de Preços: chamada única falhou, buscando em páginas.", e);
+      }
       for (let base = 0; ; base += PAGINA * JUNTAS) {
         const lotes = await Promise.all(Array.from({ length: JUNTAS }, (_, i) =>
           rpc("tabela_precos_produtos", {}, "order=grupo.asc,codigo.asc&limit=" + PAGINA + "&offset=" + (base + i * PAGINA))));
