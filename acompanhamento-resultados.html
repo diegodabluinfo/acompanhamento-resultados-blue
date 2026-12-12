@@ -289,6 +289,18 @@
   .modal-gasto h2 { font-size: 1.05rem; margin: 0 0 12px; color: var(--azul-escuro); }
   .modal-acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
   #corpo-fornecedores input[type="text"] { padding: 6px 8px; font-size: 0.82rem; }
+  /* --- Cadastro de Feriados e Recessos --- */
+  .fer-acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+  .fer-acoes button[type="submit"] { flex: 1; }
+  .fer-cabecalho { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 20px 0 10px; }
+  .fer-cabecalho .grupo-titulo { margin: 0; }
+  .fer-cabecalho label { display: flex; align-items: center; gap: 6px; font-size: 0.84rem; }
+  .fer-cabecalho select { width: auto; padding: 5px 8px; font-size: 0.84rem; }
+  #fer-resumo { font-size: 0.8rem; }
+  #corpo-feriados td { text-align: left; }
+  #corpo-feriados td:last-child { text-align: right; white-space: nowrap; }
+  #corpo-feriados tr.fer-passou td { color: var(--texto-suave); }
+  #corpo-feriados .btn-secundario { padding: 5px 10px; font-size: 0.78rem; }
   #assist-subabas { margin-top: 2px; }
 
   /* --- sub-aba Histórico (acompanhamento anual da assistência) --- */
@@ -1542,6 +1554,7 @@
             <button class="tab-btn item-menu" data-tab="devolucao" id="tab-btn-devolucao">Lançar Devolução</button>
             <button class="tab-btn item-menu" data-tab="fornecedores" id="tab-btn-fornecedores">Cadastro de Fornecedores</button>
             <button class="tab-btn item-menu" data-tab="metas" id="tab-btn-metas">Cadastro de Metas</button>
+            <button class="tab-btn item-menu" data-tab="feriados" id="tab-btn-feriados">Feriados e Recessos</button>
             <button class="tab-btn item-menu" data-tab="importar" id="tab-btn-importar">Importar do ERP</button>
             <button class="tab-btn item-menu oculto" data-tab="usuarios" id="tab-btn-usuarios">Usuários</button>
           </div>
@@ -3168,6 +3181,80 @@
         </div>
       </div>
 
+      <!-- ===== CADASTRO: Feriados e Recessos (aba "feriados") ===== -->
+      <div id="view-feriados" class="oculto">
+        <div id="feriados-sem-permissao" class="oculto">
+          <div class="caixa-login">
+            <h2>Sem permissão para esta área</h2>
+            <p class="sub">Sua conta não tem o cadastro de feriados liberado. Peça ao administrador do painel.</p>
+          </div>
+        </div>
+        <div id="feriados-liberada" class="oculto">
+          <div class="form-card" id="card-feriado">
+            <h2 id="fer-titulo">Cadastrar feriado ou recesso</h2>
+            <p class="sub" id="fer-sub">Para um dia só, deixe "Até" vazio. Num período, entram só os dias de segunda a sexta.</p>
+            <div id="aviso-feriado" class="aviso" role="status"></div>
+            <form id="form-feriado" autocomplete="off">
+              <div class="linha-dupla">
+                <div class="campo">
+                  <label for="fer-data" id="fer-data-rot">Data</label>
+                  <input type="date" id="fer-data" required>
+                </div>
+                <div class="campo" id="fer-ate-campo">
+                  <label for="fer-ate">Até <span style="font-weight:400;color:var(--texto-suave);">(opcional)</span></label>
+                  <input type="date" id="fer-ate">
+                </div>
+              </div>
+              <div class="linha-dupla">
+                <div class="campo">
+                  <label for="fer-descricao">Descrição</label>
+                  <input type="text" id="fer-descricao" maxlength="80" placeholder="Ex: Corpus Christi" required>
+                </div>
+                <div class="campo">
+                  <label for="fer-tipo">Tipo</label>
+                  <select id="fer-tipo" required>
+                    <option value="nacional">Nacional</option>
+                    <option value="estadual">Estadual</option>
+                    <option value="municipal">Municipal</option>
+                    <option value="recesso">Recesso da empresa</option>
+                  </select>
+                </div>
+              </div>
+              <div class="fer-acoes">
+                <button type="submit" id="btn-feriado-salvar">Cadastrar</button>
+                <button type="button" id="btn-feriado-cancelar" class="btn-secundario oculto">Cancelar</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="fer-cabecalho">
+            <h3 class="grupo-titulo">Dias cadastrados</h3>
+            <label for="fer-ano">Ano <select id="fer-ano"></select></label>
+            <span id="fer-resumo" class="cod-cliente"></span>
+          </div>
+          <div class="card-tabela">
+            <div class="tabela-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="text-align:left;">Data</th>
+                    <th style="text-align:left;">Descrição</th>
+                    <th style="text-align:left;">Tipo</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="corpo-feriados">
+                  <tr><td colspan="4" class="estado-vazio">Carregando...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="rodape-nota">
+            Nesses dias a Lista do Dia não é gerada, a cobrança automática não sai e o dia não conta como útil em Performance, Ranking e prazos.
+            A mudança vale na hora. Mexer em data que já passou muda os números daquele mês.
+          </div>
+        </div>
+      </div>
 
       <!-- ===== ABA: Importar do ERP (cadastro — plano B, 12/11/2026) ===== -->
       <div id="view-importar" class="oculto">
@@ -3699,6 +3786,7 @@
   const tabBtnUsuarios = document.getElementById("tab-btn-usuarios");
   const tabBtnGastos = document.getElementById("tab-btn-gastos");
   const tabBtnFornecedores = document.getElementById("tab-btn-fornecedores");
+  const tabBtnFeriados = document.getElementById("tab-btn-feriados");
   const tabBtnImportar = document.getElementById("tab-btn-importar");
   const menuCadastros = document.getElementById("menu-cadastros");
   const btnMenuCadastros = document.getElementById("btn-menu-cadastros");
@@ -3756,6 +3844,7 @@
   const viewMetas = document.getElementById("view-metas");
   const viewGastos = document.getElementById("view-gastos");
   const viewFornecedores = document.getElementById("view-fornecedores");
+  const viewFeriados = document.getElementById("view-feriados");
   const viewImportar = document.getElementById("view-importar");
   const metasBloqueada = document.getElementById("metas-bloqueada");
   const metasSemPermissao = document.getElementById("metas-sem-permissao");
@@ -4869,6 +4958,7 @@
     viewMetas.classList.toggle("oculto", aba !== "metas");
     viewGastos.classList.toggle("oculto", aba !== "gastos");
     viewFornecedores.classList.toggle("oculto", aba !== "fornecedores");
+    viewFeriados.classList.toggle("oculto", aba !== "feriados");
     viewImportar.classList.toggle("oculto", aba !== "importar");
     tabBtnResultados.classList.toggle("ativa", aba === "resultados");
     tabBtnVendas.classList.toggle("ativa", aba === "vendas");
@@ -4887,6 +4977,7 @@
     tabBtnMetas.classList.toggle("ativa", aba === "metas");
     tabBtnGastos.classList.toggle("ativa", aba === "gastos");
     tabBtnFornecedores.classList.toggle("ativa", aba === "fornecedores");
+    tabBtnFeriados.classList.toggle("ativa", aba === "feriados");
     tabBtnImportar.classList.toggle("ativa", aba === "importar");
     if (aba === "vendas") iniciarVendas();
     if (aba === "reserva") Reserva.iniciar();
@@ -4904,6 +4995,7 @@
     if (aba === "metas") atualizarTelaMetas();
     if (aba === "gastos") atualizarTelaGastos();
     if (aba === "fornecedores") atualizarTelaFornecedores();
+    if (aba === "feriados") Feriados.iniciar();
     if (aba === "importar") ImportarErp.iniciar();
   }
 
@@ -4932,6 +5024,7 @@
   tabBtnUsuarios.addEventListener("click", () => mostrarAba("usuarios"));
   tabBtnGastos.addEventListener("click", () => mostrarAba("gastos"));
   tabBtnFornecedores.addEventListener("click", () => mostrarAba("fornecedores"));
+  tabBtnFeriados.addEventListener("click", () => mostrarAba("feriados"));
   tabBtnImportar.addEventListener("click", () => mostrarAba("importar"));
 
   // --- menu Cadastros ---
@@ -5244,6 +5337,7 @@
   const ABAS_CADASTRO = [
     ["gastos", () => tabBtnGastos], ["devolucao", () => tabBtnDevolucao],
     ["fornecedores", () => tabBtnFornecedores], ["metas", () => tabBtnMetas],
+    ["feriados", () => tabBtnFeriados],
     ["importar", () => tabBtnImportar],
     ["usuarios", () => tabBtnUsuarios]
   ];
@@ -5864,6 +5958,145 @@
       btn.disabled = false;
     }
   });
+
+  // ---- Cadastro de Feriados e Recessos ----
+  // Lê a tabela feriados e grava pelas funções feriado_salvar / feriado_excluir (a trava da aba é do banco).
+  const Feriados = (() => {
+    const TIPOS = { nacional: "Nacional", estadual: "Estadual", municipal: "Municipal", recesso: "Recesso da empresa" };
+    const el = (id) => document.getElementById(id);
+    let lista = [], original = null, excluirPendente = null, timerExcluir = null, anoEscolhido = null;
+
+    const diaSemana = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long" });
+    const ehUtil = (iso) => { const d = new Date(iso + "T12:00:00").getDay(); return d >= 1 && d <= 5; };
+
+    async function rpc(nome, corpo) {
+      sessao = await garantirSessaoValida();
+      if (!sessao) throw new Error("Sessão expirada. Entre de novo.");
+      const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + nome, {
+        method: "POST", body: JSON.stringify(corpo),
+        headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + sessao.access_token, "Content-Type": "application/json" }
+      });
+      const t = await res.text();
+      let d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {}
+      if (!res.ok) throw new Error((d && d.message) || "HTTP " + res.status);
+      return d;
+    }
+
+    async function carregar() {
+      try {
+        const res = await leitura(SUPABASE_URL + "/rest/v1/feriados?select=data,descricao,tipo,atualizado_por,atualizado_em&order=data.asc");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        lista = await res.json();
+        render();
+      } catch (err) {
+        el("corpo-feriados").innerHTML = '<tr><td colspan="4" class="estado-vazio">Não foi possível carregar.<br><small style="color:var(--erro)">' + esc(err.message) + "</small></td></tr>";
+      }
+    }
+
+    function render() {
+      const hoje = hojeISO();
+      const anos = [...new Set(lista.map((f) => f.data.slice(0, 4)).concat(hoje.slice(0, 4)))].sort();
+      if (anos.indexOf(anoEscolhido) < 0) anoEscolhido = hoje.slice(0, 4);
+      el("fer-ano").innerHTML = anos.map((a) => '<option value="' + a + '"' + (a === anoEscolhido ? " selected" : "") + ">" + a + "</option>").join("");
+      const doAno = lista.filter((f) => f.data.slice(0, 4) === anoEscolhido);
+      const uteis = doAno.filter((f) => ehUtil(f.data)).length;
+      el("fer-resumo").textContent = doAno.length ? doAno.length + (doAno.length === 1 ? " dia" : " dias") + ", " + uteis + " de segunda a sexta" : "";
+      el("corpo-feriados").innerHTML = doAno.length ? doAno.map((f) =>
+        '<tr' + (f.data < hoje ? ' class="fer-passou"' : "") + ">" +
+          "<td>" + fmtData(f.data) + '<div class="atividade-cliente">' + diaSemana(f.data) + "</div></td>" +
+          "<td>" + esc(f.descricao) + (f.atualizado_por ? '<div class="atividade-cliente">por ' + esc(f.atualizado_por) + " em " +
+            new Date(f.atualizado_em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) + "</div>" : "") + "</td>" +
+          "<td>" + esc(TIPOS[f.tipo] || f.tipo) + "</td>" +
+          '<td><button type="button" class="btn-secundario" data-fer="editar" data-data="' + f.data + '">Editar</button> ' +
+            '<button type="button" class="btn-excluir" data-fer="excluir" data-data="' + f.data + '">' + (excluirPendente === f.data ? "Confirmar exclusão" : "Excluir") + "</button></td>" +
+        "</tr>").join("")
+        : '<tr><td colspan="4" class="estado-vazio">Nenhum feriado cadastrado em ' + anoEscolhido + ".</td></tr>";
+    }
+
+    function modoEdicao(f) {
+      original = f ? f.data : null;
+      el("form-feriado").reset();
+      el("fer-titulo").textContent = f ? "Corrigir " + fmtData(f.data) : "Cadastrar feriado ou recesso";
+      el("fer-sub").classList.toggle("oculto", !!f);
+      el("fer-ate-campo").classList.toggle("oculto", !!f);
+      el("btn-feriado-salvar").textContent = f ? "Salvar" : "Cadastrar";
+      el("btn-feriado-cancelar").classList.toggle("oculto", !f);
+      if (f) { el("fer-data").value = f.data; el("fer-descricao").value = f.descricao; el("fer-tipo").value = f.tipo; }
+    }
+
+    function cancelarExclusao() { clearTimeout(timerExcluir); excluirPendente = null; }
+
+    async function salvar(ev) {
+      ev.preventDefault();
+      const aviso = el("aviso-feriado"), btn = el("btn-feriado-salvar");
+      limparAviso(aviso); cancelarExclusao();
+      btn.disabled = true;
+      try {
+        const editando = original;
+        const r = await rpc("feriado_salvar", {
+          p_data: el("fer-data").value, p_descricao: el("fer-descricao").value, p_tipo: el("fer-tipo").value,
+          p_ate: editando ? null : (el("fer-ate").value || null), p_original: editando
+        });
+        const n = r.gravados.length, ja = r.ja_existiam.length;
+        anoEscolhido = r.gravados[0].slice(0, 4);
+        modoEdicao(null);
+        avisar(aviso, "sucesso", (editando ? "Correção salva." : n === 1 ? fmtData(r.gravados[0]) + " cadastrado." : n + " dias cadastrados.") +
+          (ja ? " Já " + (ja === 1 ? "estava cadastrado" : "estavam cadastrados") + " e não " + (ja === 1 ? "mudou" : "mudaram") + ": " + r.ja_existiam.map(fmtData).join(", ") + "." : ""));
+        await carregar();
+      } catch (err) {
+        avisar(aviso, "erro", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function clicar(ev) {
+      const b = ev.target.closest("button[data-fer]"); if (!b) return;
+      const f = lista.find((x) => x.data === b.dataset.data); if (!f) return;
+      const aviso = el("aviso-feriado");
+      limparAviso(aviso);
+      if (b.dataset.fer === "editar") {
+        cancelarExclusao(); render(); modoEdicao(f);
+        el("card-feriado").scrollIntoView({ block: "center" });
+        el("fer-descricao").focus();
+        return;
+      }
+      if (excluirPendente !== f.data) {   // dois cliques, sem diálogo do navegador
+        cancelarExclusao();
+        excluirPendente = f.data;
+        timerExcluir = setTimeout(() => { excluirPendente = null; render(); }, 5000);
+        render();
+        return;
+      }
+      cancelarExclusao();
+      b.disabled = true;
+      try {
+        await rpc("feriado_excluir", { p_data: f.data });
+        if (original === f.data) modoEdicao(null);
+        avisar(aviso, "sucesso", fmtData(f.data) + " (" + f.descricao + ") excluído. O dia volta a contar como " + (ehUtil(f.data) ? "dia útil." : "fim de semana."));
+        await carregar();
+      } catch (err) {
+        avisar(aviso, "erro", err.message);
+        render();
+      }
+      el("card-feriado").scrollIntoView({ block: "nearest" });
+    }
+
+    el("form-feriado").addEventListener("submit", salvar);
+    el("btn-feriado-cancelar").addEventListener("click", () => { modoEdicao(null); limparAviso(el("aviso-feriado")); });
+    el("corpo-feriados").addEventListener("click", clicar);
+    el("fer-ano").addEventListener("change", (ev) => { anoEscolhido = ev.target.value; cancelarExclusao(); render(); });
+
+    function iniciar() {
+      const pode = podeVerAba("feriados");
+      el("feriados-sem-permissao").classList.toggle("oculto", pode);
+      el("feriados-liberada").classList.toggle("oculto", !pode);
+      if (!pode) return;
+      cancelarExclusao(); modoEdicao(null); limparAviso(el("aviso-feriado"));
+      carregar();
+    }
+    return { iniciar };
+  })();
 
   // ---- corrigir um lançamento ----
   function abrirEdicaoGasto(id) {
