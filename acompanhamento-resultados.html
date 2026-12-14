@@ -6815,6 +6815,9 @@
       const tituloSit = (t) => {
         if (t.quitado === "S") return '<span class="tit-pago">pago em ' + dataBR(t.dataquitacao) + "</span>";
         const d = t.vencimento ? diasEntre(hoje, String(t.vencimento).slice(0, 10)) : null;
+        // 14/12/2026: venceu em fim de semana/feriado = pode pagar até o próximo dia útil (vencimento_util vem do banco)
+        const limite = String(t.vencimento_util || t.vencimento).slice(0, 10);
+        if (d != null && d < 0 && limite >= hoje) return '<span class="tit-avencer">pode pagar até ' + (limite === hoje ? "hoje" : dataBR(limite)) + "</span>";
         return d != null && d < 0 ? '<span class="tit-vencido">vencido há ' + -d + (d === -1 ? " dia" : " dias") + "</span>"
           : '<span class="tit-avencer">' + (d === 0 ? "vence hoje" : "vence em " + dataBR(t.vencimento)) + "</span>";
       };
@@ -8798,6 +8801,15 @@
   }
   function boletoMoeda(v) { return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+  // Vencido segundo o banco (dias_vencido só vem depois do próximo dia útil); sem a lista, compara a data.
+  function tituloVencido(t, hojeISO) {
+    for (const c of cobrancaLinhas || []) {
+      const x = c.titulos.find((i) => i.titulo === t.titulo);
+      if (x) return x.dias != null;
+    }
+    return t.vencimento < hojeISO;
+  }
+
   function htmlBoleto(t) {
     const nn = Boleto.nossoNumero(t.nossonr);
     const carteira = String(t.carteira || "17").split("-")[0];
@@ -8816,7 +8828,7 @@
     if (protesta) instr.push("Caso o boleto não seja pago o mesmo será protestado apartir " + BOLETO_BENEF.diasProtesto + " dias");
     const end1 = [t.logradouro, t.numero].filter(Boolean).join(", ") + (t.complemento ? "  " + t.complemento : "");
     const end2 = [t.cep, t.bairro, t.cidade, t.uf].filter(Boolean).join("   ");
-    const vencido = t.vencimento < hojeISO;
+    const vencido = tituloVencido(t, hojeISO);
 
     const corpo = (titulo, comLinha) =>
       '<div class="cab"><div class="banco">BANCO DO BRASIL</div><div class="cod">001-9</div>' +
@@ -8891,7 +8903,7 @@
       valor: t.valor, vencimento: t.vencimento }));
     const hoje = new Date();
     const hojeISO = hoje.getFullYear() + "-" + String(hoje.getMonth() + 1).padStart(2, "0") + "-" + String(hoje.getDate()).padStart(2, "0");
-    const vencido = lista.some((t) => t.vencimento < hojeISO);
+    const vencido = lista.some((t) => tituloVencido(t, hojeISO));
     const nome = (lista[0].razao_social || "").trim();
     const partes = ["Olá" + (nome ? ", *" + nome + "*" : "") + "! Tudo bem?"];
     if (lista.length === 1) {
